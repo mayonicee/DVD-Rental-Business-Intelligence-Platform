@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Profitability — DVD Rental Analytics</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/static/index.html" class="navbar-brand">DVD<span>/</span>analytics</a>
+  <ul class="nav-links">
+    <li><a href="/static/index.html"><span class="nav-dot"></span><span>Home</span></a></li>
+    <li><a href="/static/profitability.html" class="active"><span class="nav-dot"></span><span>Profitability</span></a></li>
+    <li><a href="/static/engagement.html"><span class="nav-dot"></span><span>Engagement</span></a></li>
+    <li><a href="/static/store.html"><span class="nav-dot"></span><span>Store Performance</span></a></li>
+    <li><a href="/static/customer.html"><span class="nav-dot"></span><span>Customer</span></a></li>
+  </ul>
+</nav>
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Content Profitability & Catalog Strategy</h1>
+      <p class="page-subtitle">Revenue performance, pricing elasticity, and rental demand analysis</p>
+    </div>
+    <div class="filter-bar" style="margin:0">
+      <span class="filter-label">Month</span>
+      <select id="monthFilter" onchange="applyFilter()">
+        <option value="All">All Months</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card" style="--accent-color:var(--accent-blue)">
+      <div class="kpi-label">Total Revenue</div>
+      <div class="kpi-value" id="kpi-revenue"><div class="loading"></div></div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-teal)">
+      <div class="kpi-label">Total Rentals</div>
+      <div class="kpi-value" id="kpi-rentals">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-amber)">
+      <div class="kpi-label">Avg Revenue / Film</div>
+      <div class="kpi-value" id="kpi-avg">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-purple)">
+      <div class="kpi-label">Top Category</div>
+      <div class="kpi-value" id="kpi-category" style="font-size:18px">—</div>
+    </div>
+  </div>
+
+  <!-- Row 1 -->
+  <div class="chart-grid chart-grid-2">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-blue)">Revenue by Category</div>
+      <div class="chart-container" style="height:300px">
+        <canvas id="chartRevCat"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-teal)">Rental Demand vs Revenue</div>
+      <div class="chart-container" style="height:300px">
+        <canvas id="chartRentalRev"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2 -->
+  <div class="chart-grid chart-grid-1">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-amber)">Revenue Trend Over Time</div>
+      <div class="chart-container" style="height:260px">
+        <canvas id="chartTrend"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3 -->
+  <div class="chart-grid chart-grid-2">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-purple)">Price vs Customer Demand</div>
+      <div class="chart-container" style="height:300px">
+        <canvas id="chartPriceDemand"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-coral)">Film Data Table</div>
+      <div class="table-wrapper" style="max-height:320px;overflow-y:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th><th>Category</th><th>Price</th>
+              <th>Rentals</th><th>Revenue</th>
+            </tr>
+          </thead>
+          <tbody id="filmTable"><tr><td colspan="5"><div class="loading"></div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Insights -->
+  <div class="section-label">Key Insights</div>
+  <div class="insight-grid">
+    <div class="insight-card" style="--accent-color:var(--accent-blue)">
+      <div class="insight-title">High Demand ≠ High Revenue</div>
+      <div class="insight-text">Films with the most rentals don't always generate the highest revenue. Pricing optimization could significantly improve returns on popular titles.</div>
+    </div>
+    <div class="insight-card" style="--accent-color:var(--accent-amber)">
+      <div class="insight-title">Pricing Opportunity</div>
+      <div class="insight-text">There is an identifiable opportunity to adjust rental rates on high-demand, low-revenue films to better capture their true market value.</div>
+    </div>
+    <div class="insight-card" style="--accent-color:var(--accent-teal)">
+      <div class="insight-title">Premium Content Stability</div>
+      <div class="insight-text">Premium-priced content maintains consistent demand regardless of month, suggesting loyal customer segments willing to pay for quality.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000/api';
+
+/* ── Chart.js global defaults ─────────────────────────── */
+Chart.defaults.color = '#8892a4';
+Chart.defaults.borderColor = '#1e2330';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 11;
+
+const COLORS = ['#4f8ef7','#2dd4bf','#f59e0b','#a78bfa','#f87171','#34d399','#fb923c','#e879f9'];
+
+function chartOpts(extra = {}) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+    scales: {
+      x: { grid: { color: '#1e2330' }, ticks: { maxRotation: 45 } },
+      y: { grid: { color: '#1e2330' } }
+    },
+    ...extra
+  };
+}
+
+/* ── State ────────────────────────────────────────────── */
+let charts = {};
+let currentMonth = 'All';
+
+/* ── Load months dropdown ─────────────────────────────── */
+async function loadMonths() {
+  const res = await fetch(`${API}/profitability/months`);
+  const { months } = await res.json();
+  const sel = document.getElementById('monthFilter');
+  months.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m.slice(0, 7); // YYYY-MM
+    sel.appendChild(opt);
+  });
+}
+
+/* ── KPI ──────────────────────────────────────────────── */
+async function loadKPI(month) {
+  const q = month !== 'All' ? `?month=${encodeURIComponent(month)}` : '';
+  const d = await fetch(`${API}/profitability/kpi${q}`).then(r => r.json());
+  document.getElementById('kpi-revenue').textContent  = `$${d.total_revenue.toLocaleString('en-US', {minimumFractionDigits:0, maximumFractionDigits:0})}`;
+  document.getElementById('kpi-rentals').textContent  = d.total_rentals.toLocaleString();
+  document.getElementById('kpi-avg').textContent      = `$${d.avg_revenue.toFixed(2)}`;
+  document.getElementById('kpi-category').textContent = d.top_category;
+}
+
+/* ── Revenue by Category (Bar) ────────────────────────── */
+async function loadRevCat(month) {
+  const q = month !== 'All' ? `?month=${encodeURIComponent(month)}` : '';
+  const data = await fetch(`${API}/profitability/revenue-by-category${q}`).then(r => r.json());
+  const ctx = document.getElementById('chartRevCat').getContext('2d');
+  if (charts.revCat) charts.revCat.destroy();
+  charts.revCat = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.category),
+      datasets: [{
+        label: 'Revenue ($)',
+        data: data.map(d => d.revenue),
+        backgroundColor: data.map((_, i) => COLORS[i % COLORS.length] + 'cc'),
+        borderColor:     data.map((_, i) => COLORS[i % COLORS.length]),
+        borderWidth: 1,
+        borderRadius: 4,
+      }]
+    },
+    options: chartOpts({ plugins: { legend: { display: false } } })
+  });
+}
+
+/* ── Rental vs Revenue (Scatter) ──────────────────────── */
+async function loadRentalRev() {
+  const data = await fetch(`${API}/profitability/rental-vs-revenue`).then(r => r.json());
+  const ctx = document.getElementById('chartRentalRev').getContext('2d');
+  if (charts.rentalRev) charts.rentalRev.destroy();
+  charts.rentalRev = new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        label: 'Films',
+        data: data.map(d => ({ x: d.rental_count, y: d.revenue, label: d.title })),
+        backgroundColor: '#4f8ef755',
+        borderColor: '#4f8ef7',
+        borderWidth: 1,
+        pointRadius: d => Math.max(4, (d.raw?.price ?? 3) * 2),
+        pointHoverRadius: 8,
+      }]
+    },
+    options: {
+      ...chartOpts(),
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => `${ctx.raw.label}: ${ctx.raw.x} rentals · $${ctx.raw.y.toFixed(2)}`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: '#1e2330' }, title: { display: true, text: 'Rental Count' } },
+        y: { grid: { color: '#1e2330' }, title: { display: true, text: 'Revenue ($)' } }
+      }
+    }
+  });
+}
+
+/* ── Revenue Trend (Line) ─────────────────────────────── */
+async function loadTrend() {
+  const data = await fetch(`${API}/profitability/revenue-trend`).then(r => r.json());
+  const ctx = document.getElementById('chartTrend').getContext('2d');
+  if (charts.trend) charts.trend.destroy();
+  charts.trend = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.month.slice(0, 7)),
+      datasets: [{
+        label: 'Revenue ($)',
+        data: data.map(d => d.revenue),
+        borderColor: '#f59e0b',
+        backgroundColor: '#f59e0b18',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: '#f59e0b',
+        pointRadius: 4,
+      }]
+    },
+    options: chartOpts()
+  });
+}
+
+/* ── Price vs Demand (Scatter) ────────────────────────── */
+async function loadPriceDemand(month) {
+  const q = month !== 'All' ? `?month=${encodeURIComponent(month)}` : '';
+  const data = await fetch(`${API}/profitability/price-vs-demand${q}`).then(r => r.json());
+  const categories = [...new Set(data.map(d => d.category))];
+  const datasets = categories.map((cat, i) => ({
+    label: cat,
+    data: data.filter(d => d.category === cat).map(d => ({ x: d.price, y: d.rental_count })),
+    backgroundColor: COLORS[i % COLORS.length] + '88',
+    borderColor: COLORS[i % COLORS.length],
+    pointRadius: 5,
+  }));
+  const ctx = document.getElementById('chartPriceDemand').getContext('2d');
+  if (charts.priceDemand) charts.priceDemand.destroy();
+  charts.priceDemand = new Chart(ctx, {
+    type: 'scatter',
+    data: { datasets },
+    options: {
+      ...chartOpts(),
+      scales: {
+        x: { grid: { color: '#1e2330' }, title: { display: true, text: 'Price ($)' } },
+        y: { grid: { color: '#1e2330' }, title: { display: true, text: 'Rental Count' } }
+      }
+    }
+  });
+}
+
+/* ── Table ────────────────────────────────────────────── */
+async function loadTable(month) {
+  const q = month !== 'All' ? `?month=${encodeURIComponent(month)}` : '';
+  const data = await fetch(`${API}/profitability/table${q}`).then(r => r.json());
+  const tbody = document.getElementById('filmTable');
+  tbody.innerHTML = data.slice(0, 100).map(d => `
+    <tr>
+      <td>${d.title}</td>
+      <td>${d.category}</td>
+      <td>$${d.price.toFixed(2)}</td>
+      <td>${d.rental_count}</td>
+      <td>$${d.revenue.toFixed(2)}</td>
+    </tr>
+  `).join('');
+}
+
+/* ── Filter ───────────────────────────────────────────── */
+function applyFilter() {
+  currentMonth = document.getElementById('monthFilter').value;
+  loadKPI(currentMonth);
+  loadRevCat(currentMonth);
+  loadPriceDemand(currentMonth);
+  loadTable(currentMonth);
+}
+
+/* ── Init ─────────────────────────────────────────────── */
+async function init() {
+  await loadMonths();
+  await Promise.all([
+    loadKPI('All'),
+    loadRevCat('All'),
+    loadRentalRev(),
+    loadTrend(),
+    loadPriceDemand('All'),
+    loadTable('All'),
+  ]);
+}
+
+init().catch(err => console.error('Init error:', err));
+</script>
+<script src="/static/js/ai-assistant.js"></script>
+</body>
+</html>

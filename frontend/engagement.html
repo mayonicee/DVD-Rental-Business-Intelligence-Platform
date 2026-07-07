@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Engagement — DVD Rental Analytics</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/static/index.html" class="navbar-brand">DVD<span>/</span>analytics</a>
+  <ul class="nav-links">
+    <li><a href="/static/index.html"><span class="nav-dot"></span><span>Home</span></a></li>
+    <li><a href="/static/profitability.html"><span class="nav-dot"></span><span>Profitability</span></a></li>
+    <li><a href="/static/engagement.html" class="active"><span class="nav-dot"></span><span>Engagement</span></a></li>
+    <li><a href="/static/store.html"><span class="nav-dot"></span><span>Store Performance</span></a></li>
+    <li><a href="/static/customer.html"><span class="nav-dot"></span><span>Customer</span></a></li>
+  </ul>
+</nav>
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Customer Engagement & Timing</h1>
+      <p class="page-subtitle">Rental patterns by hour, day, and weekday vs weekend behavior</p>
+    </div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-grid">
+    <div class="kpi-card" style="--accent-color:var(--accent-blue)">
+      <div class="kpi-label">Total Customers</div>
+      <div class="kpi-value" id="kpi-customers">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-teal)">
+      <div class="kpi-label">Total Rentals</div>
+      <div class="kpi-value" id="kpi-rentals">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-amber)">
+      <div class="kpi-label">Total Revenue</div>
+      <div class="kpi-value" id="kpi-revenue">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-green)">
+      <div class="kpi-label">Active Customers</div>
+      <div class="kpi-value" id="kpi-active">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-coral)">
+      <div class="kpi-label">Inactive Customers</div>
+      <div class="kpi-value" id="kpi-inactive">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-purple)">
+      <div class="kpi-label">Retention Rate</div>
+      <div class="kpi-value" id="kpi-retention">—</div>
+    </div>
+  </div>
+
+  <!-- Row 1: Rentals by day & hour -->
+  <div class="chart-grid chart-grid-2">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-blue)">Rentals by Day of Week</div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartRentalDay"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-teal)">Rentals by Hour of Day</div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartRentalHour"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Revenue by hour -->
+  <div class="chart-grid chart-grid-1">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-amber)">Revenue by Hour of Day</div>
+      <div class="chart-container" style="height:240px">
+        <canvas id="chartRevHour"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Dual axis + weekday vs weekend -->
+  <div class="chart-grid chart-grid-2">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-purple)">Rentals & Revenue per Day</div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartDualAxis"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-green)">Weekday vs Weekend Pattern</div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartWeekdayWeekend"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Insights -->
+  <div class="section-label">Key Insights</div>
+  <div class="insight-grid">
+    <div class="insight-card" style="--accent-color:var(--accent-blue)">
+      <div class="insight-title">Peak Rental Hours</div>
+      <div class="insight-text">Rental activity spikes at specific hours during the day. Understanding these windows allows for targeted promotions and staffing optimization.</div>
+    </div>
+    <div class="insight-card" style="--accent-color:var(--accent-teal)">
+      <div class="insight-title">Weekday vs Weekend</div>
+      <div class="insight-text">Clear behavioral differences emerge between weekday and weekend customers — both in volume and timing — informing campaign scheduling.</div>
+    </div>
+    <div class="insight-card" style="--accent-color:var(--accent-amber)">
+      <div class="insight-title">Retention Opportunity</div>
+      <div class="insight-text">With a significant portion of inactive customers, reactivation campaigns targeting their last-known preferred times could recover substantial revenue.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000/api';
+
+Chart.defaults.color = '#8892a4';
+Chart.defaults.borderColor = '#1e2330';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 11;
+
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const COLORS = ['#4f8ef7','#2dd4bf','#f59e0b','#a78bfa','#f87171','#34d399'];
+
+function baseOpts(extra = {}) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+    scales: {
+      x: { grid: { color: '#1e2330' } },
+      y: { grid: { color: '#1e2330' } }
+    },
+    ...extra
+  };
+}
+
+/* ── KPI ────────────────────────────────────────────────── */
+async function loadKPI() {
+  const d = await fetch(`${API}/engagement/kpi`).then(r => r.json());
+  document.getElementById('kpi-customers').textContent = d.total_customer.toLocaleString();
+  document.getElementById('kpi-rentals').textContent   = d.total_rental.toLocaleString();
+  document.getElementById('kpi-revenue').textContent   = `$${d.total_revenue.toLocaleString('en-US',{maximumFractionDigits:0})}`;
+  document.getElementById('kpi-active').textContent    = d.active_customer.toLocaleString();
+  document.getElementById('kpi-inactive').textContent  = d.inactive_customer.toLocaleString();
+  document.getElementById('kpi-retention').textContent = `${d.retention_rate}%`;
+}
+
+/* ── Rentals by Day (Bar) ──────────────────────────────── */
+async function loadRentalDay() {
+  const data = await fetch(`${API}/engagement/rental-by-day`).then(r => r.json());
+  const sorted = data.sort((a, b) => a.day_num - b.day_num);
+  const ctx = document.getElementById('chartRentalDay').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: sorted.map(d => d.day_name),
+      datasets: [{
+        label: 'Total Rentals',
+        data: sorted.map(d => d.total_rentals),
+        backgroundColor: '#4f8ef7cc',
+        borderColor: '#4f8ef7',
+        borderWidth: 1,
+        borderRadius: 4,
+      }]
+    },
+    options: baseOpts({ plugins: { legend: { display: false } } })
+  });
+}
+
+/* ── Rentals by Hour (Bar) ─────────────────────────────── */
+async function loadRentalHour() {
+  const data = await fetch(`${API}/engagement/rental-by-hour`).then(r => r.json());
+  const ctx = document.getElementById('chartRentalHour').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => `${String(d.hour_of_day).padStart(2,'0')}:00`),
+      datasets: [{
+        label: 'Total Rentals',
+        data: data.map(d => d.total_rentals),
+        backgroundColor: '#2dd4bfcc',
+        borderColor: '#2dd4bf',
+        borderWidth: 1,
+        borderRadius: 3,
+      }]
+    },
+    options: baseOpts({ plugins: { legend: { display: false } } })
+  });
+}
+
+/* ── Revenue by Hour (Line) ────────────────────────────── */
+async function loadRevHour() {
+  const data = await fetch(`${API}/engagement/revenue-by-hour`).then(r => r.json());
+  const ctx = document.getElementById('chartRevHour').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => `${String(d.hour_of_day).padStart(2,'0')}:00`),
+      datasets: [{
+        label: 'Revenue ($)',
+        data: data.map(d => d.total_revenue),
+        borderColor: '#f59e0b',
+        backgroundColor: '#f59e0b18',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: '#f59e0b',
+        pointRadius: 3,
+      }]
+    },
+    options: baseOpts()
+  });
+}
+
+/* ── Dual Axis: Rentals + Revenue per Day ──────────────── */
+async function loadDualAxis() {
+  const data = await fetch(`${API}/engagement/rental-revenue-comparison`).then(r => r.json());
+  const sorted = data.sort((a, b) => a.day_num - b.day_num);
+  const ctx = document.getElementById('chartDualAxis').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: sorted.map(d => d.day_name),
+      datasets: [
+        {
+          label: 'Rentals',
+          data: sorted.map(d => d.total_rentals),
+          backgroundColor: '#a78bfa99',
+          borderColor: '#a78bfa',
+          borderWidth: 1,
+          borderRadius: 4,
+          yAxisID: 'y',
+        },
+        {
+          label: 'Revenue ($)',
+          data: sorted.map(d => d.total_revenue),
+          type: 'line',
+          borderColor: '#f59e0b',
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointBackgroundColor: '#f59e0b',
+          pointRadius: 4,
+          tension: 0.3,
+          yAxisID: 'y1',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+      scales: {
+        x:  { grid: { color: '#1e2330' } },
+        y:  { grid: { color: '#1e2330' }, title: { display: true, text: 'Rentals' }, position: 'left' },
+        y1: { grid: { drawOnChartArea: false }, title: { display: true, text: 'Revenue ($)' }, position: 'right' }
+      }
+    }
+  });
+}
+
+/* ── Weekday vs Weekend (Area) ─────────────────────────── */
+async function loadWeekdayWeekend() {
+  const data = await fetch(`${API}/engagement/weekday-weekend-pattern`).then(r => r.json());
+  const hours = [...new Set(data.map(d => d.hour_of_day))].sort((a,b) => a - b);
+  const weekday = hours.map(h => {
+    const row = data.find(d => d.hour_of_day === h && d.day_type === 'Weekday');
+    return row ? row.total_rentals : 0;
+  });
+  const weekend = hours.map(h => {
+    const row = data.find(d => d.hour_of_day === h && d.day_type === 'Weekend');
+    return row ? row.total_rentals : 0;
+  });
+  const ctx = document.getElementById('chartWeekdayWeekend').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: hours.map(h => `${String(h).padStart(2,'0')}:00`),
+      datasets: [
+        {
+          label: 'Weekday',
+          data: weekday,
+          borderColor: '#34d399',
+          backgroundColor: '#34d39918',
+          fill: true,
+          tension: 0.4,
+          borderWidth: 2,
+          pointRadius: 2,
+        },
+        {
+          label: 'Weekend',
+          data: weekend,
+          borderColor: '#f87171',
+          backgroundColor: '#f8717118',
+          fill: true,
+          tension: 0.4,
+          borderWidth: 2,
+          pointRadius: 2,
+        }
+      ]
+    },
+    options: baseOpts()
+  });
+}
+
+/* ── Init ─────────────────────────────────────────────── */
+async function init() {
+  await Promise.all([
+    loadKPI(),
+    loadRentalDay(),
+    loadRentalHour(),
+    loadRevHour(),
+    loadDualAxis(),
+    loadWeekdayWeekend(),
+  ]);
+}
+
+init().catch(err => console.error('Init error:', err));
+</script>
+<script src="/static/js/ai-assistant.js"></script>
+</body>
+</html>

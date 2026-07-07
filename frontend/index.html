@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DVD Rental Analytics</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <style>
+    .hero {
+      min-height: calc(100vh - 56px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 24px;
+    }
+    .hero-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-teal);
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      margin-bottom: 20px;
+    }
+    .hero-title {
+      font-family: var(--font-mono);
+      font-size: clamp(28px, 5vw, 48px);
+      font-weight: 500;
+      color: var(--text-primary);
+      letter-spacing: -0.03em;
+      margin-bottom: 14px;
+      line-height: 1.15;
+    }
+    .hero-title span { color: var(--accent-teal); }
+    .hero-desc {
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 500px;
+      margin-bottom: 48px;
+      line-height: 1.8;
+    }
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      max-width: 1000px;
+      width: 100%;
+    }
+    .dashboard-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      text-decoration: none;
+      transition: var(--transition);
+      text-align: left;
+      position: relative;
+      overflow: hidden;
+    }
+    .dashboard-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--accent-color);
+      transform: scaleX(0);
+      transition: transform 0.3s ease;
+    }
+    .dashboard-card:hover::before { transform: scaleX(1); }
+    .dashboard-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-light);
+      transform: translateY(-2px);
+    }
+    .card-icon {
+      font-size: 28px;
+      margin-bottom: 14px;
+      display: block;
+    }
+    .card-name {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+    .card-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+    .card-tag {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      background: rgba(255,255,255,0.05);
+      color: var(--text-muted);
+    }
+    .status-bar {
+      margin-top: 48px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent-coral);
+      animation: pulse 2s infinite;
+    }
+    .status-dot.online { background: var(--accent-green); }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/static/index.html" class="navbar-brand">DVD<span>/</span>analytics</a>
+  <ul class="nav-links">
+    <li><a href="/static/index.html" class="active"><span class="nav-dot"></span><span>Home</span></a></li>
+    <li><a href="/static/profitability.html"><span class="nav-dot"></span><span>Profitability</span></a></li>
+    <li><a href="/static/engagement.html"><span class="nav-dot"></span><span>Engagement</span></a></li>
+    <li><a href="/static/store.html"><span class="nav-dot"></span><span>Store Performance</span></a></li>
+    <li><a href="/static/customer.html"><span class="nav-dot"></span><span>Customer</span></a></li>
+  </ul>
+</nav>
+
+<div class="hero">
+  <p class="hero-label">DVD Rental Analytics Platform</p>
+  <h1 class="hero-title">Business Intelligence<br/>for <span>DVD Rental</span></h1>
+  <p class="hero-desc">Explore profitability, customer engagement, store performance, and customer segmentation — all powered by live data and AI.</p>
+
+  <div class="dashboard-grid">
+    <a href="/static/profitability.html" class="dashboard-card" style="--accent-color: var(--accent-blue)">
+      <span class="card-icon">📈</span>
+      <div class="card-name">Profitability</div>
+      <div class="card-desc">Revenue by category, pricing analysis, rental demand vs revenue correlation.</div>
+      <span class="card-tag">PostgreSQL</span>
+    </a>
+    <a href="/static/engagement.html" class="dashboard-card" style="--accent-color: var(--accent-teal)">
+      <span class="card-icon">⏱</span>
+      <div class="card-name">Engagement & Timing</div>
+      <div class="card-desc">When customers rent, hourly & daily patterns, weekday vs weekend behavior.</div>
+      <span class="card-tag">PostgreSQL</span>
+    </a>
+    <a href="/static/store.html" class="dashboard-card" style="--accent-color: var(--accent-amber)">
+      <span class="card-icon">🏬</span>
+      <div class="card-name">Store Performance</div>
+      <div class="card-desc">Store comparison, revenue leakage, transaction funnel, opportunity gap.</div>
+      <span class="card-tag">PostgreSQL</span>
+    </a>
+    <a href="/static/customer.html" class="dashboard-card" style="--accent-color: var(--accent-purple)">
+      <span class="card-icon">👥</span>
+      <div class="card-name">Customer Segmentation</div>
+      <div class="card-desc">RFM clustering, segment distribution, predictions, film recommendations.</div>
+      <span class="card-tag">CSV + ML</span>
+    </a>
+  </div>
+
+  <div class="status-bar">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Checking API...</span>
+  </div>
+</div>
+
+<script>
+  const API = 'http://localhost:8000';
+  fetch(`${API}/api/health`)
+    .then(r => r.json())
+    .then(d => {
+      const dot  = document.getElementById('statusDot');
+      const text = document.getElementById('statusText');
+      if (d.database === 'connected') {
+        dot.classList.add('online');
+        text.textContent = 'API connected · database online';
+      } else {
+        text.textContent = 'API running · database offline';
+      }
+    })
+    .catch(() => {
+      document.getElementById('statusText').textContent = 'API unreachable — make sure backend is running';
+    });
+</script>
+<script src="/static/js/ai-assistant.js"></script>
+</body>
+</html>

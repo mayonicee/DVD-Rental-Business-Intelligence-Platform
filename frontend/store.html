@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Store Performance — DVD Rental Analytics</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Override / patch missing classes ── */
+    .opportunity-box {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      background: rgba(34, 197, 94, 0.05);
+      border: 1px solid rgba(34, 197, 94, 0.2);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+    .opp-item { text-align: center; }
+    .opp-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+    .opp-value {
+      font-family: 'DM Mono', monospace;
+      font-size: 24px;
+      font-weight: 500;
+      color: #22c55e;
+    }
+    .opp-value.gap { color: #f59e0b; }
+
+    .store-compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .store-card {
+      background: #1a1d27;
+      border: 1px solid #2a2f45;
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .store-card-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #2a2f45;
+    }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid #2a2f4555;
+    }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-name { font-size: 12px; color: #94a3b8; }
+    .metric-val  { font-family: 'DM Mono', monospace; font-size: 14px; color: #f1f5f9; font-weight: 500; }
+
+    .section-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #475569;
+      margin: 28px 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #2a2f45;
+    }
+    .insight-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .insight-card {
+      background: #1a1d27;
+      border: 1px solid #2a2f45;
+      border-left: 3px solid var(--accent-color, #3b82f6);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .insight-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent-color, #3b82f6);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .insight-text { font-size: 13px; color: #94a3b8; line-height: 1.7; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/static/index.html" class="navbar-brand">DVD<span>/</span>analytics</a>
+  <ul class="nav-links">
+    <li><a href="/static/index.html"><span class="nav-dot"></span><span>Home</span></a></li>
+    <li><a href="/static/profitability.html"><span class="nav-dot"></span><span>Profitability</span></a></li>
+    <li><a href="/static/engagement.html"><span class="nav-dot"></span><span>Engagement</span></a></li>
+    <li><a href="/static/store.html" class="active"><span class="nav-dot"></span><span>Store Performance</span></a></li>
+    <li><a href="/static/customer.html"><span class="nav-dot"></span><span>Customer</span></a></li>
+  </ul>
+</nav>
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Store Performance & Revenue Leakage</h1>
+      <p class="page-subtitle">Cross-store comparison, transaction funnel, and opportunity gap analysis</p>
+    </div>
+  </div>
+
+  <!-- Overview KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi-card" style="--accent-color:var(--accent-blue)">
+      <div class="kpi-label">Total Rentals</div>
+      <div class="kpi-value" id="kpi-rentals">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-teal)">
+      <div class="kpi-label">Total Payments</div>
+      <div class="kpi-value" id="kpi-payments">—</div>
+    </div>
+    <div class="kpi-card" style="--accent-color:var(--accent-amber)">
+      <div class="kpi-label">Active Customers</div>
+      <div class="kpi-value" id="kpi-customers">—</div>
+    </div>
+  </div>
+
+  <!-- Revenue Opportunity Box -->
+  <div class="section-label">Revenue Leakage Analysis</div>
+  <div class="opportunity-box" id="opportunityBox">
+    <div class="opp-item">
+      <div class="opp-label">Store #2 Expected Revenue</div>
+      <div class="opp-value" id="opp-expected">—</div>
+    </div>
+    <div class="opp-item">
+      <div class="opp-label">Store #2 Actual Revenue</div>
+      <div class="opp-value" id="opp-actual">—</div>
+    </div>
+    <div class="opp-item">
+      <div class="opp-label">Opportunity Gap</div>
+      <div class="opp-value gap" id="opp-gap">—</div>
+    </div>
+  </div>
+
+  <!-- Per-store KPI cards -->
+  <div class="section-label">Per-Store Metrics</div>
+  <div class="store-compare-grid" id="storeCards">
+    <div class="store-card"><div class="loading"></div></div>
+    <div class="store-card"><div class="loading"></div></div>
+  </div>
+
+  <!-- Charts row 1 -->
+  <div class="chart-grid chart-grid-2">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-blue)">Revenue by Store</div>
+      <div class="chart-container" style="height:260px">
+        <canvas id="chartRevStore"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-teal)">Rentals & Customers by Store</div>
+      <div class="chart-container" style="height:260px">
+        <canvas id="chartRentalCust"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts row 2 -->
+  <div class="chart-grid chart-grid-2">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-amber)">Transaction Funnel</div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartFunnel"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-purple)">Revenue vs Active Customers</div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartRevCust"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Insights -->
+  <div class="section-label">Key Insights</div>
+  <div class="insight-grid">
+    <div class="insight-card" style="--accent-color:var(--accent-amber)">
+      <div class="insight-title">Revenue Leakage Detected</div>
+      <div class="insight-text">Store #2 has a lower rental-to-payment conversion rate than Store #1. If Store #2 matched Store #1's efficiency, it could generate significantly more revenue from the same rental volume.</div>
+    </div>
+    <div class="insight-card" style="--accent-color:var(--accent-blue)">
+      <div class="insight-title">Customer Base Comparison</div>
+      <div class="insight-text">Both stores differ in active customer count. The store with fewer customers but higher revenue per customer demonstrates better monetization efficiency.</div>
+    </div>
+    <div class="insight-card" style="--accent-color:var(--accent-coral)">
+      <div class="insight-title">Funnel Drop-off</div>
+      <div class="insight-text">Not all rentals convert to payments. Identifying where in the transaction flow drop-off occurs is key to recovering lost revenue across both stores.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000/api';
+
+Chart.defaults.color = '#8892a4';
+Chart.defaults.borderColor = '#1e2330';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 11;
+
+const STORE_COLORS = ['#4f8ef7', '#2dd4bf'];
+
+/* ── Overview KPI ──────────────────────────────────────── */
+async function loadOverview() {
+  const d = await fetch(`${API}/store/overview`).then(r => r.json());
+  document.getElementById('kpi-rentals').textContent   = d.total_rentals.toLocaleString();
+  document.getElementById('kpi-payments').textContent  = d.total_payments.toLocaleString();
+  document.getElementById('kpi-customers').textContent = d.total_active_customers.toLocaleString();
+}
+
+/* ── Opportunity Box ───────────────────────────────────── */
+async function loadOpportunity() {
+  const d = await fetch(`${API}/store/revenue-opportunity`).then(r => r.json());
+  if (d.error) return;
+  const fmt = v => `$${v.toLocaleString('en-US', {maximumFractionDigits:0})}`;
+  document.getElementById('opp-expected').textContent = fmt(d.expected_revenue);
+  document.getElementById('opp-actual').textContent   = fmt(d.actual_revenue);
+  document.getElementById('opp-gap').textContent      = fmt(d.opportunity_gap);
+}
+
+/* ── Per-store cards ───────────────────────────────────── */
+async function loadStoreCards() {
+  const data = await fetch(`${API}/store/kpi`).then(r => r.json());
+  const container = document.getElementById('storeCards');
+  container.innerHTML = data.map((s, i) => `
+    <div class="store-card" style="border-top: 2px solid ${STORE_COLORS[i % STORE_COLORS.length]}">
+      <div class="store-card-title" style="color:${STORE_COLORS[i % STORE_COLORS.length]}">
+        Store #${s.store_id}
+      </div>
+      <div class="metric-row">
+        <span class="metric-name">Total Revenue</span>
+        <span class="metric-val">$${s.total_revenue.toLocaleString('en-US',{maximumFractionDigits:0})}</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-name">Total Rentals</span>
+        <span class="metric-val">${s.total_rentals.toLocaleString()}</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-name">Active Customers</span>
+        <span class="metric-val">${s.active_customers.toLocaleString()}</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-name">Rentals / Customer</span>
+        <span class="metric-val">${s.rentals_per_customer}</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-name">Payment Rate</span>
+        <span class="metric-val">${(s.rental_to_payment_rate * 100).toFixed(1)}%</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-name">Avg Payment Value</span>
+        <span class="metric-val">$${s.avg_payment_value}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ── Revenue by Store (Bar) ────────────────────────────── */
+async function loadRevStore() {
+  const data = await fetch(`${API}/store/comparison-charts`).then(r => r.json());
+  const ctx = document.getElementById('chartRevStore').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => `Store #${d.store_id}`),
+      datasets: [{
+        label: 'Revenue ($)',
+        data: data.map(d => d.total_revenue),
+        backgroundColor: data.map((_, i) => STORE_COLORS[i % STORE_COLORS.length] + 'cc'),
+        borderColor:     data.map((_, i) => STORE_COLORS[i % STORE_COLORS.length]),
+        borderWidth: 1,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+}
+
+/* ── Rentals & Customers Grouped Bar ───────────────────── */
+async function loadRentalCust() {
+  const data = await fetch(`${API}/store/comparison-charts`).then(r => r.json());
+  const ctx = document.getElementById('chartRentalCust').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => `Store #${d.store_id}`),
+      datasets: [
+        {
+          label: 'Total Rentals',
+          data: data.map(d => d.total_rentals),
+          backgroundColor: '#4f8ef7cc',
+          borderColor: '#4f8ef7',
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+        {
+          label: 'Active Customers',
+          data: data.map(d => d.active_customers),
+          backgroundColor: '#2dd4bfcc',
+          borderColor: '#2dd4bf',
+          borderWidth: 1,
+          borderRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+}
+
+/* ── Transaction Funnel (Horizontal Bar) ───────────────── */
+async function loadFunnel() {
+  const data = await fetch(`${API}/store/transaction-flow`).then(r => r.json());
+  const stages = ['Customers', 'Rentals', 'Payments'];
+  const stores  = [...new Set(data.map(d => d.store))];
+
+  const datasets = stores.map((store, i) => ({
+    label: store,
+    data: stages.map(stage => {
+      const row = data.find(d => d.store === store && d.stage === stage);
+      return row ? row.count : 0;
+    }),
+    backgroundColor: STORE_COLORS[i % STORE_COLORS.length] + 'cc',
+    borderColor:     STORE_COLORS[i % STORE_COLORS.length],
+    borderWidth: 1,
+    borderRadius: 4,
+  }));
+
+  const ctx = document.getElementById('chartFunnel').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: stages, datasets },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+}
+
+/* ── Revenue vs Customers (Scatter) ────────────────────── */
+async function loadRevCust() {
+  const data = await fetch(`${API}/store/comparison-charts`).then(r => r.json());
+  const ctx = document.getElementById('chartRevCust').getContext('2d');
+  new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: data.map((s, i) => ({
+        label: `Store #${s.store_id}`,
+        data: [{ x: s.active_customers, y: s.total_revenue }],
+        backgroundColor: STORE_COLORS[i % STORE_COLORS.length] + '88',
+        borderColor: STORE_COLORS[i % STORE_COLORS.length],
+        pointRadius: 14,
+        pointHoverRadius: 18,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+      scales: {
+        x: { grid: { color: '#1e2330' }, title: { display: true, text: 'Active Customers' } },
+        y: { grid: { color: '#1e2330' }, title: { display: true, text: 'Revenue ($)' } }
+      }
+    }
+  });
+}
+
+/* ── Init ─────────────────────────────────────────────── */
+async function init() {
+  await Promise.all([
+    loadOverview(),
+    loadOpportunity(),
+    loadStoreCards(),
+    loadRevStore(),
+    loadRentalCust(),
+    loadFunnel(),
+    loadRevCust(),
+  ]);
+}
+
+init().catch(err => console.error('Init error:', err));
+</script>
+<script src="/static/js/ai-assistant.js"></script>
+</body>
+</html>

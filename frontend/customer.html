@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Customer Segmentation — DVD Rental Analytics</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    .tabs { display:flex; gap:4px; margin-bottom:20px; }
+    .tab-btn {
+      padding: 7px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .tab-btn:hover  { border-color: var(--border-light); color: var(--text-primary); }
+    .tab-btn.active { background: rgba(167,139,250,0.1); border-color: var(--accent-purple); color: var(--accent-purple); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .recs-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .recs-list li {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .rec-rank { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); width: 20px; }
+    .rec-title { font-size: 13px; color: var(--text-primary); flex: 1; }
+    .rec-genre { font-family: var(--font-mono); font-size: 11px; color: var(--accent-purple); }
+    .segment-pill {
+      display: inline-block; padding: 3px 10px; border-radius: 20px;
+      font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+    }
+    .pill-High  { background: rgba(52,211,153,0.1);  color: var(--accent-green); }
+    .pill-Mid   { background: rgba(245,158,11,0.1);  color: var(--accent-amber); }
+    .pill-Low   { background: rgba(248,113,113,0.1); color: var(--accent-coral); }
+    .detail-panel {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 20px; margin-top: 16px; display: none;
+    }
+    .detail-panel.show { display: block; }
+    .insight-warning { color: var(--accent-coral); }
+    .insight-good    { color: var(--accent-green); }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/static/index.html" class="navbar-brand">DVD<span>/</span>analytics</a>
+  <ul class="nav-links">
+    <li><a href="/static/index.html"><span class="nav-dot"></span><span>Home</span></a></li>
+    <li><a href="/static/profitability.html"><span class="nav-dot"></span><span>Profitability</span></a></li>
+    <li><a href="/static/engagement.html"><span class="nav-dot"></span><span>Engagement</span></a></li>
+    <li><a href="/static/store.html"><span class="nav-dot"></span><span>Store Performance</span></a></li>
+    <li><a href="/static/customer.html" class="active"><span class="nav-dot"></span><span>Customer</span></a></li>
+  </ul>
+</nav>
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Customer Segmentation & Intelligence</h1>
+      <p class="page-subtitle">RFM-based clustering · global insights · prediction · recommendations</p>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('segmentation')">Segmentation</button>
+    <button class="tab-btn" onclick="switchTab('global')">Global Insight</button>
+    <button class="tab-btn" onclick="switchTab('prediction')">Prediction</button>
+  </div>
+
+  <!-- ═══ TAB 1: SEGMENTATION ═══ -->
+  <div id="tab-segmentation" class="tab-panel active">
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <span class="filter-label">Segment</span>
+      <label><input type="checkbox" value="High Value" checked onchange="applyFilters()"> High Value</label>
+      <label><input type="checkbox" value="Mid Value"  checked onchange="applyFilters()"> Mid Value</label>
+      <label><input type="checkbox" value="Low Value"  checked onchange="applyFilters()"> Low Value</label>
+      <span class="filter-label" style="margin-left:16px">Min Monetary</span>
+      <input type="number" id="minMonetary" value="0" min="0" step="10" style="width:90px" onchange="applyFilters()"/>
+    </div>
+
+    <!-- KPI -->
+    <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+      <div class="kpi-card" style="--accent-color:var(--accent-purple)">
+        <div class="kpi-label">Total Customers</div>
+        <div class="kpi-value" id="kpi-total">—</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--accent-teal)">
+        <div class="kpi-label">Avg Monetary</div>
+        <div class="kpi-value" id="kpi-monetary">—</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--accent-amber)">
+        <div class="kpi-label">Avg Frequency</div>
+        <div class="kpi-value" id="kpi-frequency">—</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="chart-grid chart-grid-2">
+      <div class="card">
+        <div class="card-title" style="--accent-color:var(--accent-purple)">Segment Distribution</div>
+        <div class="chart-container" style="height:280px">
+          <canvas id="chartSegDist"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="--accent-color:var(--accent-teal)">Avg Monetary by Segment</div>
+        <div class="chart-container" style="height:280px">
+          <canvas id="chartSegMonetary"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Customer table -->
+    <div class="card" style="margin-top:0">
+      <div class="card-title" style="--accent-color:var(--accent-amber)">Customer List</div>
+      <div class="table-wrapper" style="max-height:340px;overflow-y:auto">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Name</th><th>Recency</th><th>Frequency</th><th>Monetary</th><th>Segment</th><th>Detail</th></tr>
+          </thead>
+          <tbody id="customerTable"><tr><td colspan="7"><div class="loading"></div></td></tr></tbody>
+        </table>
+      </div>
+
+      <!-- Customer detail panel -->
+      <div class="detail-panel" id="detailPanel">
+        <div id="detailContent"></div>
+        <div id="recsList" style="margin-top:16px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB 2: GLOBAL INSIGHT ═══ -->
+  <div id="tab-global" class="tab-panel">
+    <!-- KPIs -->
+    <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:20px">
+      <div class="kpi-card" style="--accent-color:var(--accent-blue)">
+        <div class="kpi-label">Top Genre</div>
+        <div class="kpi-value" id="g-top-genre" style="font-size:18px">—</div>
+        <div class="kpi-sub" id="g-genre-pct"></div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--accent-amber)">
+        <div class="kpi-label">Top 10 Revenue Share</div>
+        <div class="kpi-value" id="g-top10-share">—</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--accent-teal)">
+        <div class="kpi-label">Total Genres</div>
+        <div class="kpi-value" id="g-genre-count">—</div>
+      </div>
+    </div>
+
+    <div class="chart-grid chart-grid-2">
+      <div class="card">
+        <div class="card-title" style="--accent-color:var(--accent-blue)">Genre Distribution</div>
+        <div class="chart-container" style="height:300px">
+          <canvas id="chartGenre"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="--accent-color:var(--accent-amber)">Top 10 Customers by Revenue</div>
+        <div class="chart-container" style="height:300px">
+          <canvas id="chartTopCustomers"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-grid chart-grid-2" style="margin-top:0">
+      <div class="card">
+        <div class="card-title" style="--accent-color:var(--accent-teal)">Customers by Store</div>
+        <div class="chart-container" style="height:240px">
+          <canvas id="chartStoreCust"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="--accent-color:var(--accent-purple)">Avg Revenue by Store</div>
+        <div class="chart-container" style="height:240px">
+          <canvas id="chartStoreRev"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB 3: PREDICTION ═══ -->
+  <div id="tab-prediction" class="tab-panel">
+    <div class="card">
+      <div class="card-title" style="--accent-color:var(--accent-purple)">Predict Customer Segment</div>
+      <p style="font-size:13px; color:var(--text-secondary); margin-bottom:20px">
+        Enter RFM values to predict which segment a customer belongs to using the trained KMeans model.
+      </p>
+      <div class="predict-form">
+        <div class="form-group">
+          <label class="form-label">Recency (days since last rental)</label>
+          <input type="number" id="inp-recency" value="30" min="0" placeholder="e.g. 30"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Frequency (number of rentals)</label>
+          <input type="number" id="inp-frequency" value="5" min="0" placeholder="e.g. 5"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Monetary (total spending $)</label>
+          <input type="number" id="inp-monetary" value="50" min="0" step="0.01" placeholder="e.g. 50"/>
+        </div>
+        <button class="btn btn-primary" onclick="predict()">Predict →</button>
+      </div>
+
+      <div class="predict-result" id="predictResult">
+        <div class="segment-badge" id="pred-segment">—</div>
+        <div style="font-size:13px; color:var(--text-secondary); margin-bottom:14px">
+          Cluster <span id="pred-cluster" style="color:var(--text-primary);font-family:var(--font-mono)"></span>
+          · compared to averages:
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:16px">
+          <div class="kpi-card" style="--accent-color:var(--accent-blue); padding:14px">
+            <div class="kpi-label">Recency</div>
+            <div class="kpi-value" id="pred-recency" style="font-size:16px">—</div>
+            <div class="kpi-sub" id="pred-recency-avg"></div>
+          </div>
+          <div class="kpi-card" style="--accent-color:var(--accent-teal); padding:14px">
+            <div class="kpi-label">Frequency</div>
+            <div class="kpi-value" id="pred-frequency" style="font-size:16px">—</div>
+            <div class="kpi-sub" id="pred-frequency-avg"></div>
+          </div>
+          <div class="kpi-card" style="--accent-color:var(--accent-amber); padding:14px">
+            <div class="kpi-label">Monetary</div>
+            <div class="kpi-value" id="pred-monetary" style="font-size:16px">—</div>
+            <div class="kpi-sub" id="pred-monetary-avg"></div>
+          </div>
+        </div>
+        <div id="pred-warnings" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000/api';
+
+Chart.defaults.color = '#8892a4';
+Chart.defaults.borderColor = '#1e2330';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 11;
+
+const SEG_COLORS = { 'High Value': '#34d399', 'Mid Value': '#f59e0b', 'Low Value': '#f87171' };
+const PALETTE = ['#4f8ef7','#2dd4bf','#f59e0b','#a78bfa','#f87171','#34d399','#fb923c','#e879f9','#06b6d4','#84cc16'];
+
+let charts = {};
+let allCustomers = [];
+
+/* ── Tab switching ──────────────────────────────────────── */
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach((b, i) => {
+    b.classList.toggle('active', b.getAttribute('onclick').includes(name));
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById(`tab-${name}`).classList.add('active');
+  if (name === 'global' && !charts.genre) loadGlobal();
+}
+
+/* ── Helpers ────────────────────────────────────────────── */
+function getSegments() {
+  return [...document.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
+}
+function getMinMonetary() { return parseFloat(document.getElementById('minMonetary').value) || 0; }
+
+function buildQuery() {
+  const segs = getSegments();
+  const min  = getMinMonetary();
+  return `?segments=${segs.join(',')}&min_monetary=${min}`;
+}
+
+function segPill(seg) {
+  const key = seg.split(' ')[0];
+  return `<span class="segment-pill pill-${key}">${seg}</span>`;
+}
+
+/* ── Segmentation Tab ───────────────────────────────────── */
+async function loadKPI() {
+  const d = await fetch(`${API}/customer/kpi${buildQuery()}`).then(r => r.json());
+  document.getElementById('kpi-total').textContent    = d.total_customers.toLocaleString();
+  document.getElementById('kpi-monetary').textContent = `$${d.avg_monetary}`;
+  document.getElementById('kpi-frequency').textContent = d.avg_frequency;
+}
+
+async function loadSegDist() {
+  const data = await fetch(`${API}/customer/segment-distribution${buildQuery()}`).then(r => r.json());
+  const ctx  = document.getElementById('chartSegDist').getContext('2d');
+  if (charts.segDist) charts.segDist.destroy();
+  charts.segDist = new Chart(ctx, {
+    type: 'pie',
+    data: {
+      labels: data.map(d => d.segment),
+      datasets: [{
+        data: data.map(d => d.count),
+        backgroundColor: data.map(d => (SEG_COLORS[d.segment] || '#888') + 'cc'),
+        borderColor:     data.map(d =>  SEG_COLORS[d.segment] || '#888'),
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'right', labels: { boxWidth: 10, padding: 14 } }
+      }
+    }
+  });
+
+  // Avg monetary bar
+  const ctx2 = document.getElementById('chartSegMonetary').getContext('2d');
+  if (charts.segMonetary) charts.segMonetary.destroy();
+  charts.segMonetary = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.segment),
+      datasets: [{
+        label: 'Count',
+        data: data.map(d => d.count),
+        backgroundColor: data.map(d => (SEG_COLORS[d.segment] || '#888') + 'cc'),
+        borderColor:     data.map(d =>  SEG_COLORS[d.segment] || '#888'),
+        borderWidth: 1, borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+}
+
+async function loadCustomerTable() {
+  const data = await fetch(`${API}/customer/list${buildQuery()}`).then(r => r.json());
+  allCustomers = data;
+  const tbody = document.getElementById('customerTable');
+  tbody.innerHTML = data.slice(0, 100).map(d => `
+    <tr>
+      <td>${d.customer_id}</td>
+      <td>${d.customer_name}</td>
+      <td>${d.recency}d</td>
+      <td>${d.frequency}</td>
+      <td>$${d.monetary}</td>
+      <td>${segPill(d.segment)}</td>
+      <td>
+        <button class="btn btn-primary" style="padding:4px 10px; font-size:11px"
+          onclick="loadDetail(${d.customer_id})">View →</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function loadDetail(id) {
+  const panel = document.getElementById('detailPanel');
+  const content = document.getElementById('detailContent');
+  const recsList = document.getElementById('recsList');
+  panel.classList.add('show');
+  content.innerHTML = '<div class="loading"></div>';
+  recsList.innerHTML = '';
+
+  const [d, recs] = await Promise.all([
+    fetch(`${API}/customer/detail/${id}`).then(r => r.json()),
+    fetch(`${API}/customer/recommendations/${id}`).then(r => r.json()),
+  ]);
+
+  content.innerHTML = `
+    <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px">
+      <div style="font-family:var(--font-mono); font-size:16px; color:var(--text-primary)">${d.customer_name}</div>
+      ${segPill(d.segment)}
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px">
+      <div class="kpi-card" style="--accent-color:var(--accent-blue); padding:12px">
+        <div class="kpi-label">Recency</div>
+        <div class="kpi-value" style="font-size:16px">${d.recency}d</div>
+        <div class="kpi-sub ${d.insights.recency_status === 'above_avg' ? 'insight-warning' : 'insight-good'}">
+          avg: ${d.avg_recency}d ${d.insights.recency_status === 'above_avg' ? '↑ worse' : '↓ better'}
+        </div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--accent-teal); padding:12px">
+        <div class="kpi-label">Frequency</div>
+        <div class="kpi-value" style="font-size:16px">${d.frequency}</div>
+        <div class="kpi-sub ${d.insights.frequency_status === 'above_avg' ? 'insight-good' : 'insight-warning'}">
+          avg: ${d.avg_frequency} ${d.insights.frequency_status === 'above_avg' ? '↑ better' : '↓ worse'}
+        </div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--accent-amber); padding:12px">
+        <div class="kpi-label">Monetary</div>
+        <div class="kpi-value" style="font-size:16px">$${d.monetary}</div>
+        <div class="kpi-sub ${d.insights.monetary_status === 'above_avg' ? 'insight-good' : 'insight-warning'}">
+          avg: $${d.avg_monetary} ${d.insights.monetary_status === 'above_avg' ? '↑ better' : '↓ worse'}
+        </div>
+      </div>
+    </div>
+    ${d.top_genres.length ? `<div class="kpi-sub" style="margin-bottom:6px">Top Genres: <strong>${d.top_genres.join(', ')}</strong></div>` : ''}
+    ${d.top_actors.length ? `<div class="kpi-sub">Top Actors: <strong>${d.top_actors.join(', ')}</strong></div>` : ''}
+  `;
+
+  recsList.innerHTML = `
+    <div class="section-label" style="margin-top:14px">Film Recommendations</div>
+    <ul class="recs-list">
+      ${recs.map((r, i) => `
+        <li>
+          <span class="rec-rank">#${i+1}</span>
+          <span class="rec-title">${r.title}</span>
+          <span class="rec-genre">${r.genre}</span>
+        </li>
+      `).join('')}
+    </ul>
+  `;
+}
+
+function applyFilters() {
+  loadKPI();
+  loadSegDist();
+  loadCustomerTable();
+}
+
+/* ── Global Insight Tab ─────────────────────────────────── */
+async function loadGlobal() {
+  const d = await fetch(`${API}/customer/global-insight`).then(r => r.json());
+
+  document.getElementById('g-top-genre').textContent  = d.top_genre.name;
+  document.getElementById('g-genre-pct').textContent  = `${d.top_genre.percentage}% of rentals`;
+  document.getElementById('g-top10-share').textContent = `${d.top10_revenue_share}%`;
+  document.getElementById('g-genre-count').textContent = d.genre_distribution.length;
+
+  // Genre pie
+  const ctx1 = document.getElementById('chartGenre').getContext('2d');
+  if (charts.genre) charts.genre.destroy();
+  charts.genre = new Chart(ctx1, {
+    type: 'pie',
+    data: {
+      labels: d.genre_distribution.map(g => g.genre),
+      datasets: [{
+        data: d.genre_distribution.map(g => g.count),
+        backgroundColor: PALETTE.map(c => c + 'cc'),
+        borderColor: PALETTE,
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { boxWidth: 10, padding: 10, font: { size: 10 } } } }
+    }
+  });
+
+  // Top customers bar
+  const ctx2 = document.getElementById('chartTopCustomers').getContext('2d');
+  if (charts.topCust) charts.topCust.destroy();
+  charts.topCust = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: d.top_customers.map(c => c.customer_name.split(' ')[0]),
+      datasets: [{
+        label: 'Revenue ($)',
+        data: d.top_customers.map(c => c.monetary),
+        backgroundColor: '#f59e0bcc',
+        borderColor: '#f59e0b',
+        borderWidth: 1, borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+
+  // Store customers bar
+  const ctx3 = document.getElementById('chartStoreCust').getContext('2d');
+  if (charts.storeCust) charts.storeCust.destroy();
+  charts.storeCust = new Chart(ctx3, {
+    type: 'bar',
+    data: {
+      labels: d.store_customer_count.map(s => `Store #${s.store_id}`),
+      datasets: [{
+        label: 'Customers',
+        data: d.store_customer_count.map(s => s.total_customer),
+        backgroundColor: ['#4f8ef7cc','#2dd4bfcc'],
+        borderColor: ['#4f8ef7','#2dd4bf'],
+        borderWidth: 1, borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+
+  // Store avg revenue bar
+  const ctx4 = document.getElementById('chartStoreRev').getContext('2d');
+  if (charts.storeRev) charts.storeRev.destroy();
+  charts.storeRev = new Chart(ctx4, {
+    type: 'bar',
+    data: {
+      labels: d.store_avg_revenue.map(s => `Store #${s.store_id}`),
+      datasets: [{
+        label: 'Avg Revenue ($)',
+        data: d.store_avg_revenue.map(s => s.avg_monetary),
+        backgroundColor: ['#a78bfacc','#f87171cc'],
+        borderColor: ['#a78bfa','#f87171'],
+        borderWidth: 1, borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: '#1e2330' } }, y: { grid: { color: '#1e2330' } } }
+    }
+  });
+}
+
+/* ── Prediction Tab ─────────────────────────────────────── */
+async function predict() {
+  const body = {
+    recency:   parseFloat(document.getElementById('inp-recency').value)   || 0,
+    frequency: parseFloat(document.getElementById('inp-frequency').value) || 0,
+    monetary:  parseFloat(document.getElementById('inp-monetary').value)  || 0,
+  };
+
+  const d = await fetch(`${API}/customer/predict`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(r => r.json());
+
+  document.getElementById('pred-segment').textContent  = d.segment;
+  document.getElementById('pred-cluster').textContent  = d.cluster;
+
+  document.getElementById('pred-recency').textContent    = `${body.recency}d`;
+  document.getElementById('pred-recency-avg').textContent = `avg: ${d.averages.avg_recency}d`;
+
+  document.getElementById('pred-frequency').textContent    = body.frequency;
+  document.getElementById('pred-frequency-avg').textContent = `avg: ${d.averages.avg_frequency}`;
+
+  document.getElementById('pred-monetary').textContent    = `$${body.monetary}`;
+  document.getElementById('pred-monetary-avg').textContent = `avg: $${d.averages.avg_monetary}`;
+
+  const warnings = [];
+  if (d.insights.recency_warning)   warnings.push(`<span class="badge badge-low">High Recency — customer inactive</span>`);
+  if (d.insights.frequency_warning) warnings.push(`<span class="badge badge-low">Low Frequency — infrequent renter</span>`);
+  if (d.insights.monetary_positive) warnings.push(`<span class="badge badge-high">Above-avg Spending</span>`);
+
+  document.getElementById('pred-warnings').innerHTML = warnings.join('');
+  document.getElementById('predictResult').classList.add('show');
+}
+
+/* ── Init ─────────────────────────────────────────────── */
+async function init() {
+  await Promise.all([loadKPI(), loadSegDist(), loadCustomerTable()]);
+}
+
+init().catch(err => console.error('Init error:', err));
+</script>
+<script src="/static/js/ai-assistant.js"></script>
+</body>
+</html>
